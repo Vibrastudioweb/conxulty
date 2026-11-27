@@ -168,13 +168,13 @@ await correr("Récipes, con y sin consulta", async () => {
     await pagina.locator(".rx-hoja").first().waitFor({ state: "attached", timeout: 10000 });
     return {
       qr: await pagina.locator(".rx-qr svg").count(),
-      marca: (await pagina.locator(".rx-marca").first().textContent())?.trim(),
+      marca: (await pagina.locator(".rx-generado").first().innerHTML()).includes('aria-label="Conxulty"'),
     };
   };
   await ejecutar(`update organizaciones set "fichaDirectorioSlug" = 'dra-de-prueba' where id = '${ORG}'`);
   const conFicha = await qrEnElPapel();
   comprobar("Con ficha vigente, el récipe lleva el QR para agendar", conFicha.qr === 2, JSON.stringify(conFicha));
-  comprobar("Y siempre dice conxulty.com al pie", conFicha.marca === "conxulty.com", JSON.stringify(conFicha));
+  comprobar("Y siempre lleva el logo de Conxulty al pie", conFicha.marca === true, JSON.stringify(conFicha));
   await ejecutar(
     `update suscripciones set "finPeriodoActual" = now() - interval '20 days' where "organizacionId" = '${ORG}'`,
   );
@@ -210,7 +210,7 @@ await correr("Récipes, con y sin consulta", async () => {
     hojas > 1 && desbordes === 0 && impreso.includes("Medicamento largo 4") && impreso.includes("FIN-DE-LAS-INDICACIONES"),
     JSON.stringify({ hojas, desbordes }),
   );
-  comprobar("Y cada mitad de cada hoja lleva firma y sello", firmas === hojas * 2, JSON.stringify({ hojas, firmas }));
+  comprobar("Y el récipe de cada hoja lleva firma y sello", firmas === hojas, JSON.stringify({ hojas, firmas }));
   await ejecutar(`delete from documentos where id = 'prueba-doc-largo'`);
 
   await pagina.goto(`${BASE_URL}/pacientes/${PACIENTE_2}?tab=documentos`);

@@ -1,46 +1,33 @@
-import localFont from "next/font/local";
 import type { ContenidoReceta } from "@/modules/documentos/documentos";
-import { IsotipoOficial } from "@/components/brand/IsotipoOficial";
-import { paginarReceta, type HojaReceta } from "@/modules/documentos/paginarReceta";
+import { LogoOficial } from "@/components/brand/LogoOficial";
+import { paginarReceta, separarPresentacion, type HojaReceta } from "@/modules/documentos/paginarReceta";
 
 /**
  * El récipe en papel.
  *
  * FORMATO (16-nov-2026): hoja carta horizontal partida en dos mitades de
  * media carta, que es como se entrega un récipe en Venezuela:
- *   · izquierda — RÉCIPE: solo los medicamentos, para la farmacia.
+ *   · izquierda — RÉCIPE: medicamento y presentación, para la farmacia.
+ *     Lleva la firma y el sello.
  *   · derecha — INDICACIONES: cómo tomar cada uno, para el paciente.
- * Las dos llevan membrete, paciente, fecha y espacio para firma y sello,
- * porque se cortan por la línea punteada y viajan por separado.
+ * Se cortan por la línea punteada y viajan por separado, por eso las dos
+ * llevan membrete, paciente y fecha.
  *
- * DISEÑO (27-nov-2026, opción "B con la letra de C" elegida por el
- * founder entre tres maquetas):
- *   · El medicamento manda: letra grande, para que el farmacéutico y el
- *     paciente mayor lo lean sin dudar.
- *   · Recuadro de paciente con C.I. y edad; si falta un dato queda la raya
- *     para escribirlo a mano en vez de un hueco.
- *   · Espacio real para el sello (~1 pulgada) — antes había una raya y
- *     nada encima.
- *   · QR "Agenda tu control" a la ficha del Directorio, solo si está
- *     publicada y vigente (ver `enlaceFichaParaRecipe`).
- *   · Isotipo oficial + "conxulty.com" pequeño al pie, siempre.
- *   · Un solo color (índigo de marca) que en una impresora en blanco y
- *     negro sale gris y no se pierde nada.
+ * DISEÑO (27-nov-2026): el que eligió el founder sobre una maqueta propia.
+ * Membrete con barra azul, paciente en tres columnas, medicamento en letra
+ * grande, presentación en gris (sale de la primera coma del campo, ver
+ * separarPresentacion), recuadro "Además" para las indicaciones generales,
+ * y al pie el QR "Agenda tu control" (solo con ficha vigente) y "Generado
+ * con conxulty" con el logo oficial.
  *
- * Solo existe en papel (`rx-hojas` se oculta en pantalla). Si no cabe en
- * una hoja, sigue en otra (ver paginarReceta). CSS propio con
- * medidas en pulgadas porque aquí el tamaño físico es el requisito, y
- * `@page` no se puede expresar con clases. Con margen 0 el navegador deja
- * de imprimir su encabezado y pie (fecha, URL).
+ * Si no cabe en una hoja, sigue en otra (ver paginarReceta): antes lo que
+ * sobraba se cortaba sin aviso, empezando por la firma.
  *
- * Lora va dentro del repo (no de Google Fonts) para que el récipe se vea
- * igual aunque la conexión esté lenta al imprimir.
+ * Solo existe en papel (`rx-hojas` se oculta en pantalla). CSS propio con
+ * medidas en pulgadas porque el tamaño físico es el requisito y `@page` no
+ * se puede expresar con clases. Con margen 0 el navegador deja de imprimir
+ * su encabezado y pie (fecha, URL).
  */
-const lora = localFont({
-  src: "../../fonts/Lora-Variable.ttf",
-  variable: "--font-rx-serif",
-  display: "block",
-});
 
 export interface DatosRecetaImprimible {
   fechaEmision: Date;
@@ -71,6 +58,8 @@ export interface DatosRecetaImprimible {
   qrSvg: string | null;
 }
 
+const AZUL = "#1f5be0";
+
 const ESTILOS = `
 .rx-hojas { display: none; }
 @media print {
@@ -87,103 +76,106 @@ const ESTILOS = `
   .rx-hoja {
     position: relative;
     display: grid;
-    break-after: page;
     grid-template-columns: 1fr 1fr;
     width: 11in;
     height: 8.45in;
     overflow: hidden;
-    color: #16181d;
+    break-after: page;
+    color: #14161b;
     font-family: var(--font-inter), "Inter", system-ui, sans-serif;
     font-size: 10pt;
-    line-height: 1.4;
+    line-height: 1.3;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .rx-hoja:last-child { break-after: auto; }
-  .rx-continua { margin-top: 0.08in; font-size: 9pt; color: #6b7080; }
   .rx-mitad {
-    position: relative;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
     height: 8.45in;
-    padding: 0.38in 0.5in 0.3in;
+    padding: 0.36in 0.42in 0.28in;
   }
-  .rx-mitad::before {
+  .rx-mitad + .rx-mitad { border-left: 1px dashed #9a9ea8; }
+
+  /* Membrete */
+  .rx-membrete { display: flex; align-items: stretch; gap: 0.14in; padding-bottom: 0.14in; border-bottom: 0.75pt solid #c9ccd3; }
+  .rx-barra { flex: none; width: 5pt; background: ${AZUL}; }
+  .rx-quien { flex: 1; min-width: 0; }
+  .rx-medico { font-size: 17pt; font-weight: 800; letter-spacing: -0.015em; line-height: 1.1; }
+  .rx-especialidad { margin-top: 3pt; font-size: 12.5pt; color: #4a4f5c; }
+  .rx-credenciales { flex: none; align-self: center; padding-left: 0.12in; border-left: 0.75pt solid #c9ccd3; font-size: 9pt; line-height: 1.45; }
+
+  /* Paciente */
+  .rx-paciente { display: grid; grid-template-columns: 1.35fr 1fr 0.8fr; margin-top: 0.14in; }
+  .rx-paciente > div + div { padding-left: 0.14in; border-left: 0.75pt solid #c9ccd3; }
+  .rx-etiqueta { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.02em; color: #2c3038; }
+  .rx-dato { font-size: 13pt; line-height: 1.25; }
+  .rx-dato-fuerte { font-weight: 700; }
+  .rx-raya { display: block; height: 1.25em; margin-right: 0.12in; border-bottom: 0.5pt solid #9a9ea8; }
+  .rx-fecha { display: flex; align-items: center; gap: 0.12in; margin-top: 0.12in; font-size: 11.5pt; }
+  .rx-fecha svg { flex: none; width: 0.22in; height: 0.22in; }
+
+  /* Rótulos */
+  .rx-rotulo { display: flex; align-items: center; gap: 0.14in; margin-top: 0.2in; }
+  .rx-rx { font-size: 25pt; font-weight: 800; line-height: 1; color: ${AZUL}; letter-spacing: -0.06em; }
+  .rx-rx span { font-size: 19pt; vertical-align: -5pt; }
+  .rx-rotulo-linea { width: 0.75pt; align-self: stretch; background: ${AZUL}; }
+  .rx-titulo { font-size: 17pt; font-weight: 800; text-transform: uppercase; color: ${AZUL}; }
+  .rx-titulo-grande { margin-top: 0.2in; font-size: 18pt; font-weight: 800; text-transform: uppercase; color: ${AZUL}; }
+
+  /* Medicamentos */
+  .rx-lista { margin: 0.06in 0 0; padding: 0; list-style: none; }
+  .rx-lista li { padding: 0.1in 0.04in 0.1in; border-bottom: 0.75pt solid #c9ccd3; break-inside: avoid; }
+  .rx-lista-puntos li { position: relative; padding-left: 0.32in; border-bottom-color: #dfe2e8; }
+  .rx-lista-puntos li::before {
     content: "";
     position: absolute;
-    left: 0.5in;
-    right: 0.5in;
-    top: 0.24in;
-    height: 4pt;
-    border-radius: 2pt;
-    background: #4f46e5;
+    left: 0.06in;
+    top: 0.19in;
+    width: 7pt;
+    height: 7pt;
+    border-radius: 50%;
+    background: ${AZUL};
   }
-  .rx-mitad + .rx-mitad { border-left: 1px dashed #a8a8a8; }
-  .rx-serif { font-family: var(--font-rx-serif), Georgia, serif; }
+  .rx-nombre { font-size: 16pt; font-weight: 800; line-height: 1.2; }
+  .rx-presentacion { margin-top: 1pt; font-size: 11.5pt; color: #4a4f5c; }
+  .rx-indicacion { margin-top: 2pt; font-size: 11.5pt; }
+  .rx-continua { margin-top: 0.1in; font-size: 9.5pt; color: #6b7080; }
 
-  .rx-membrete { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.2in; padding-bottom: 0.1in; }
-  .rx-medico { font-size: 16pt; font-weight: 700; line-height: 1.15; }
-  .rx-especialidad { margin-top: 2pt; font-size: 9.5pt; font-weight: 600; color: #4f46e5; }
-  .rx-credenciales { flex: none; text-align: right; font-size: 8pt; line-height: 1.35; color: #444; }
-
-  .rx-paciente {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.06in 0.2in;
-    border: 0.75pt solid #c9ccd3;
-    border-radius: 6pt;
-    padding: 0.08in 0.14in;
-  }
-  .rx-ancho { grid-column: span 2; }
-  .rx-etiqueta { display: block; font-size: 7pt; letter-spacing: 0.07em; text-transform: uppercase; color: #6b7080; }
-  .rx-dato { font-size: 10.5pt; font-weight: 500; min-height: 1.4em; }
-  .rx-raya { display: block; height: 1.2em; border-bottom: 0.5pt solid #9a9ea8; }
-
-  .rx-rotulo { margin-top: 0.16in; font-size: 9pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #4f46e5; }
-  .rx-rotulo b { margin-right: 4pt; font-size: 18pt; color: #16181d; vertical-align: -2pt; letter-spacing: 0; }
-
-  .rx-lista { margin: 0.04in 0 0; padding: 0; list-style: none; counter-reset: rx; }
-  .rx-lista li {
-    position: relative;
-    counter-increment: rx;
-    padding: 0.07in 0 0.07in 0.32in;
-    border-bottom: 0.5pt solid #e1e3e8;
+  /* Además */
+  .rx-ademas {
+    display: flex;
+    align-items: center;
+    gap: 0.14in;
+    margin-top: 0.16in;
+    border-radius: 9pt;
+    padding: 0.12in 0.16in;
+    background: #edf2fd;
     break-inside: avoid;
   }
-  .rx-lista li::before {
-    content: counter(rx);
-    position: absolute;
-    left: 0;
-    top: 0.09in;
-    width: 0.2in;
-    height: 0.2in;
-    border: 0.75pt solid #16181d;
-    border-radius: 50%;
-    font-size: 8.5pt;
-    font-weight: 700;
-    line-height: 0.19in;
-    text-align: center;
-  }
-  .rx-nombre { font-size: 13pt; font-weight: 700; line-height: 1.25; }
-  .rx-indicacion { margin-top: 2pt; font-size: 11.5pt; }
-  .rx-generales { margin-top: 0.12in; border-radius: 6pt; padding: 0.08in 0.12in; background: #f1f2f6; font-size: 11pt; break-inside: avoid; }
+  .rx-ademas svg { flex: none; width: 0.26in; height: 0.26in; }
+  .rx-ademas-texto { padding-left: 0.14in; border-left: 0.75pt solid ${AZUL}; font-size: 11pt; }
+  .rx-ademas-texto b { display: block; font-size: 11.5pt; color: ${AZUL}; }
 
-  .rx-pie { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 0.2in; break-inside: avoid; }
-  .rx-qr { display: flex; align-items: center; gap: 0.09in; width: 2.1in; }
-  .rx-qr svg { flex: none; width: 0.72in; height: 0.72in; }
-  .rx-qr p { font-size: 7.5pt; line-height: 1.3; color: #444; }
-  .rx-qr b { display: block; font-size: 8.5pt; color: #16181d; }
-  .rx-firma { width: 2.3in; margin-left: auto; text-align: center; }
-  .rx-sello { height: 0.95in; }
-  .rx-firma p { border-top: 0.75pt solid #16181d; padding-top: 3pt; font-size: 8pt; color: #444; }
-  .rx-contacto { margin-top: 0.1in; border-top: 0.5pt solid #e1e3e8; padding-top: 4pt; font-size: 7.5pt; text-align: center; color: #6b7080; }
-  .rx-marca { display: flex; align-items: center; justify-content: center; gap: 3pt; margin-top: 3pt; font-size: 6.5pt; letter-spacing: 0.04em; color: #9a9ea8; }
-  .rx-marca svg { width: 7.5pt; height: 7.5pt; }
+  /* Firma y pie */
+  .rx-firma { margin-top: auto; padding-top: 0.2in; text-align: center; break-inside: avoid; }
+  .rx-sello { height: 0.85in; }
+  .rx-firma p { width: 2.3in; margin: 0 auto; border-top: 0.75pt solid #14161b; padding-top: 4pt; font-size: 10pt; color: #2c3038; }
+  .rx-pie { display: flex; align-items: center; gap: 0.14in; margin-top: auto; padding-top: 0.18in; }
+  .rx-firma + .rx-pie { margin-top: 0; }
+  .rx-qr { display: flex; align-items: center; gap: 0.12in; }
+  .rx-qr-codigo svg { display: block; width: 0.62in; height: 0.62in; }
+  .rx-qr-texto { padding-left: 0.12in; border-left: 1pt solid ${AZUL}; font-size: 8.5pt; line-height: 1.3; color: #2c3038; }
+  .rx-qr-texto b { display: block; font-size: 9.5pt; color: #14161b; }
+  .rx-generado { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1pt; padding-left: 0.14in; color: #14161b; }
+  .rx-qr + .rx-generado { border-left: 0.75pt solid #c9ccd3; }
+  .rx-generado span { font-size: 8.5pt; color: #4a4f5c; }
+  .rx-contacto { margin-top: 0.08in; font-size: 7.5pt; text-align: center; color: #6b7080; }
 
   .rx-anulada {
     margin-top: 0.12in;
-    border: 2pt solid #16181d;
+    border: 2pt solid #14161b;
     padding: 4pt 8pt;
     font-size: 9.5pt;
     font-weight: 700;
@@ -223,13 +215,38 @@ function edadEn(nacimiento: Date, referencia: Date): number {
   return edad;
 }
 
-/** Un dato del recuadro del paciente: si falta, queda la raya para
- *  escribirlo a mano. */
-function Dato({ etiqueta, valor, ancho }: { etiqueta: string; valor: string | null; ancho?: boolean }) {
+function IconoCalendario() {
   return (
-    <div className={ancho ? "rx-ancho" : undefined}>
+    <svg viewBox="0 0 24 24" fill="none" stroke={AZUL} strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
+      <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+    </svg>
+  );
+}
+
+function IconoNota() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={AZUL}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.6v.1" />
+    </svg>
+  );
+}
+
+/** Un dato del paciente: si falta, queda la raya para escribirlo a mano. */
+function Dato({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string | null; fuerte?: boolean }) {
+  return (
+    <div>
       <span className="rx-etiqueta">{etiqueta}</span>
-      {valor ? <p className="rx-dato">{valor}</p> : <span className="rx-raya" />}
+      {valor ? <p className={`rx-dato${fuerte ? " rx-dato-fuerte" : ""}`}>{valor}</p> : <span className="rx-raya" />}
     </div>
   );
 }
@@ -258,14 +275,16 @@ function Mitad({
     consultorio.nombre !== medico.nombre ? consultorio.nombre : null,
     consultorio.direccion,
     medico.telefono ? `Tel. ${medico.telefono}` : null,
+    total > 1 ? `Hoja ${numero} de ${total}` : null,
   ].filter(Boolean);
-  const lugarYFecha = `${consultorio.municipio ? `${consultorio.municipio}, ` : ""}${fechaLarga(datos.fechaEmision)}`;
+  const sufijo = `${esRecipe ? "r" : "i"}-${numero}`;
 
   return (
     <section className="rx-mitad">
       <header className="rx-membrete">
-        <div>
-          <p className="rx-medico rx-serif">{medico.nombre}</p>
+        <span className="rx-barra" />
+        <div className="rx-quien">
+          <p className="rx-medico">{medico.nombre}</p>
           {medico.especialidad && <p className="rx-especialidad">{medico.especialidad}</p>}
         </div>
         {credenciales.length > 0 && (
@@ -278,18 +297,18 @@ function Mitad({
       </header>
 
       <div className="rx-paciente">
-        <Dato etiqueta="Paciente" valor={`${paciente.nombre} ${paciente.apellido}`} ancho />
+        <Dato etiqueta="Paciente" valor={`${paciente.nombre} ${paciente.apellido}`} fuerte />
         <Dato etiqueta="C.I." valor={cedulaLegible(paciente.documentoIdentidad)} />
         <Dato
           etiqueta="Edad"
-          valor={
-            paciente.fechaNacimiento
-              ? `${edadEn(paciente.fechaNacimiento, datos.fechaEmision)} años`
-              : null
-          }
+          valor={paciente.fechaNacimiento ? `${edadEn(paciente.fechaNacimiento, datos.fechaEmision)} años` : null}
         />
-        <Dato etiqueta="Lugar y fecha" valor={lugarYFecha} ancho />
       </div>
+      <p className="rx-fecha">
+        <IconoCalendario />
+        {consultorio.municipio ? `${consultorio.municipio}, ` : ""}
+        {fechaLarga(datos.fechaEmision)}
+      </p>
 
       {/* Un récipe anulado se conserva en la historia; si alguien lo
           imprime, cada mitad del papel tiene que decir que no vale. */}
@@ -303,51 +322,72 @@ function Mitad({
         </p>
       )}
 
-      <h2 className="rx-rotulo">
-        <b className="rx-serif">{esRecipe ? "℞" : "✓"}</b>
-        {esRecipe ? "Récipe" : "Indicaciones"}
-      </h2>
-      {/* La numeración sigue de una hoja a otra (3, 4…), así "el 4" es el
-          mismo medicamento en el récipe y en las indicaciones. */}
+      {esRecipe ? (
+        <h2 className="rx-rotulo">
+          <span className="rx-rx">
+            R<span>x</span>
+          </span>
+          <span className="rx-rotulo-linea" />
+          <span className="rx-titulo">Récipe</span>
+        </h2>
+      ) : (
+        <h2 className="rx-titulo-grande">Indicaciones</h2>
+      )}
+
       {hoja.medicamentos.length === 0 && esRecipe && (
         <p className="rx-continua">Esta hoja solo continúa las indicaciones.</p>
       )}
-      <ol className="rx-lista" style={{ counterReset: `rx ${hoja.desde - 1}` }}>
-        {hoja.medicamentos.map((medicamento, i) => (
-          <li key={i}>
-            <p className="rx-nombre">{medicamento.nombre}</p>
-            {!esRecipe && medicamento.indicaciones && (
-              <p className="rx-indicacion">{medicamento.indicaciones}</p>
-            )}
-          </li>
-        ))}
-      </ol>
+      <ul className={`rx-lista${esRecipe ? "" : " rx-lista-puntos"}`}>
+        {hoja.medicamentos.map((medicamento, i) => {
+          const { nombre, presentacion } = separarPresentacion(medicamento.nombre);
+          return (
+            <li key={i}>
+              <p className="rx-nombre">{nombre}</p>
+              {esRecipe && presentacion && <p className="rx-presentacion">{presentacion}</p>}
+              {!esRecipe && medicamento.indicaciones && <p className="rx-indicacion">{medicamento.indicaciones}</p>}
+            </li>
+          );
+        })}
+      </ul>
 
-      {!esRecipe && hoja.generales && <p className="rx-generales">{hoja.generales}</p>}
+      {!esRecipe && hoja.generales && (
+        <div className="rx-ademas">
+          <IconoNota />
+          <p className="rx-ademas-texto">
+            <b>Además</b>
+            {hoja.generales}
+          </p>
+        </div>
+      )}
+
+      {/* La firma va en el récipe: es lo que la farmacia exige. Las
+          indicaciones son para el paciente. */}
+      {esRecipe && (
+        <div className="rx-firma">
+          <div className="rx-sello" />
+          <p>Firma y sello</p>
+        </div>
+      )}
 
       <footer className="rx-pie">
         {qrSvg && (
           <div className="rx-qr">
             {/* SVG armado en el servidor por la librería qrcode a partir
                 de una URL nuestra: no lleva nada que venga del usuario. */}
-            <span dangerouslySetInnerHTML={{ __html: qrSvg }} />
-            <p>
+            <span className="rx-qr-codigo" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+            <p className="rx-qr-texto">
               <b>Agenda tu control</b>
-              Escanea para ver horarios y pedir tu cita.
+              Escanea para ver horarios
+              <br />y pedir tu cita.
             </p>
           </div>
         )}
-        <div className="rx-firma">
-          <div className="rx-sello" />
-          <p>Firma y sello</p>
+        <div className="rx-generado">
+          <span>Generado con</span>
+          <LogoOficial alto={30} idBase={`rx-logo-${sufijo}`} />
         </div>
       </footer>
       {contacto.length > 0 && <p className="rx-contacto">{contacto.join(" · ")}</p>}
-      <p className="rx-marca">
-        {total > 1 && <span>Hoja {numero} de {total} ·</span>}
-        <IsotipoOficial idBase={`rx-iso-${esRecipe ? "r" : "i"}-${numero}`} />
-        conxulty.com
-      </p>
     </section>
   );
 }
@@ -357,7 +397,7 @@ export function RecetaImprimible({ datos }: { datos: DatosRecetaImprimible }) {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: ESTILOS }} />
-      <div className={`rx-hojas ${lora.variable}`}>
+      <div className="rx-hojas">
         {hojas.map((hoja, i) => (
           <div key={i} className="rx-hoja">
             <Mitad datos={datos} esRecipe hoja={hoja} numero={i + 1} total={hojas.length} />
