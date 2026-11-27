@@ -4,14 +4,11 @@ import { requireMedicoSesion } from "@/modules/core/autorizacion";
 import { planDeOrganizacion, planIncluyeModulo } from "@/modules/suscripcion/plan";
 import { PanelSoloPro } from "@/components/suscripcion/PanelSoloPro";
 import { obtenerConsulta } from "@/modules/core/consultas";
-import { Input } from "@/components/ui/Input";
-import { Textarea } from "@/components/ui/Textarea";
+import { CamposReceta } from "@/components/documentos/CamposReceta";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import { emitirRecetaAction } from "../actions";
 import { RespaldoFormulario } from "@/components/formularios/RespaldoFormulario";
-
-const NUMERO_LINEAS_MEDICAMENTO = 4;
 
 export default async function NuevaRecetaPage({
   params,
@@ -51,7 +48,7 @@ export default async function NuevaRecetaPage({
         ← Volver a la consulta
       </Link>
       <h1 className="mt-2 font-display text-lg font-semibold text-text-primary">
-        Nueva receta
+        Nuevo récipe
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
         {consulta.paciente.nombre} {consulta.paciente.apellido}
@@ -60,7 +57,7 @@ export default async function NuevaRecetaPage({
       {error && (
         <div className="mt-3">
           <Alert tone="danger">
-            Revisa la receta: hace falta al menos un medicamento, y cada uno con sus
+            Revisa el récipe: hace falta al menos un medicamento, y cada uno con sus
             indicaciones.
           </Alert>
         </div>
@@ -73,35 +70,10 @@ export default async function NuevaRecetaPage({
         <RespaldoFormulario clave={`receta:${id}`} restaurar={Boolean(error)} />
         <input type="hidden" name="consultaId" value={id} />
 
-        {Array.from({ length: NUMERO_LINEAS_MEDICAMENTO }).map((_, i) => (
-          <div key={i} className="space-y-2">
-            <h2 className="text-xs font-medium uppercase tracking-wide text-text-secondary">
-              Medicamento {i + 1}
-              {i === 0 ? "" : " (opcional)"}
-            </h2>
-            <Input
-              name={`medicamentoNombre${i + 1}`}
-              placeholder="Nombre y presentación (ej. Amoxicilina 500mg)"
-            />
-            <Input
-              name={`medicamentoIndicaciones${i + 1}`}
-              placeholder="Indicaciones (ej. 1 cápsula cada 8h por 7 días)"
-            />
-          </div>
-        ))}
-
-        <div>
-          <label
-            htmlFor="indicacionesGenerales"
-            className="mb-1 block text-sm font-medium text-text-primary"
-          >
-            Indicaciones generales (opcional)
-          </label>
-          <Textarea id="indicacionesGenerales" name="indicacionesGenerales" rows={2} />
-        </div>
+        <CamposReceta />
 
         <Button type="submit" fullWidth>
-          Emitir receta
+          Emitir récipe
         </Button>
       </form>
     </main>

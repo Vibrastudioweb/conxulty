@@ -8,6 +8,7 @@ import { listarDocumentosDeConsulta } from "@/modules/documentos/documentos";
 import {
   guardarConsultaAction,
   cerrarConsultaAction,
+  guardarYEmitirRecetaAction,
   anularConsultaAction,
   agregarNotaAclaratoriaAction,
 } from "./actions";
@@ -16,13 +17,15 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
-import { EmptyState } from "@/components/ui/EmptyState";
 import {
   ETIQUETAS_ESTADO_CONSULTA,
   TONO_ESTADO_CONSULTA,
 } from "@/components/consultas/estadoConsulta";
 import { DocumentoResumenCard } from "@/components/documentos/DocumentoResumenCard";
-import { resolverPlantilla } from "@/modules/consultas/plantillasEspecialidad";
+import {
+  resolverPlantilla,
+  ETIQUETAS_CAMPOS_RETIRADOS,
+} from "@/modules/consultas/plantillasEspecialidad";
 import { LABEL_PROFESION, type ProfesionId } from "@/modules/onboarding/profesiones";
 import { RespaldoFormulario } from "@/components/formularios/RespaldoFormulario";
 
@@ -31,7 +34,7 @@ export default async function ConsultaPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ guardado?: string; error?: string; nota?: string }>;
+  searchParams: Promise<{ guardado?: string; error?: string; nota?: string; cerrada?: string }>;
 }) {
   const { session, medico } = await requireMedicoSesion();
   if (!planIncluyeModulo(await planDeOrganizacion(session.user.organizacionId), "consultas")) {
@@ -39,7 +42,7 @@ export default async function ConsultaPage({
   }
 
   const { id } = await params;
-  const { guardado, error, nota: notaAgregada } = await searchParams;
+  const { guardado, error, nota: notaAgregada, cerrada } = await searchParams;
 
   const consulta = await obtenerConsulta({
     organizacionId: session.user.organizacionId,
@@ -74,6 +77,9 @@ export default async function ConsultaPage({
       consultaId: consulta.id,
     }),
   ]);
+  const documentosVigentes = documentos.filter(
+    (d) => d.tipo === "RECETA" && d.anuladoEn === null,
+  ).length;
 
   // Plantilla por especialidad (ver changelog punto 49) — por la
   // profesión/especialidad del médico DUEÑO de la consulta, no de quien la
@@ -84,6 +90,14 @@ export default async function ConsultaPage({
     especialidad: consulta.medico.especialidad,
   });
   const valoresEspecialidad = (consulta.camposEspecialidad as Record<string, string> | null) ?? {};
+  // Valores escritos en campos que la plantilla ya no pide (eran signos
+  // vitales repetidos — ver ETIQUETAS_CAMPOS_RETIRADOS). No se editan: los
+  // signos vitales se cargan arriba. Pero tampoco se esconden: son parte
+  // de lo que se registró en esa consulta.
+  const idsPlantilla = new Set((plantilla ?? []).map((c) => c.id));
+  const camposRetirados = Object.entries(valoresEspecialidad).filter(
+    ([id, valor]) => !idsPlantilla.has(id) && id in ETIQUETAS_CAMPOS_RETIRADOS && valor,
+  );
   const tituloPlantilla =
     consulta.medico.profesion === "MEDICO"
       ? consulta.medico.especialidad ?? "la especialidad"
@@ -110,6 +124,32 @@ export default async function ConsultaPage({
       {guardado && (
         <div className="mt-2">
           <Alert tone="success">Guardado.</Alert>
+        </div>
+      )}
+      {/* 27-nov-2026: se llega acá al cerrar una consulta SIN récipe (ver
+          cerrarConsultaAction). Es el momento en que el paciente todavía
+          está sentado: después, hacer el récipe cuesta cinco pasos. */}
+      {cerrada && consulta.estado === "CERRADA" && documentosVigentes === 0 && (
+        <div className="mt-4 rounded-card border-2 border-brand-primary bg-surface p-4">
+          <p className="font-display text-base font-semibold text-text-primary">
+            Consulta cerrada. ¿El paciente se lleva récipe?
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            {puedeEmitirDocumento && (
+              <Link
+                href={`/consultas/${consulta.id}/documentos/nueva`}
+                className="inline-flex min-h-11 items-center justify-center rounded-button bg-brand-primary px-4 text-body-secondary font-semibold text-white hover:bg-brand-primary-hover"
+              >
+                Emitir récipe
+              </Link>
+            )}
+            <Link
+              href="/hoy"
+              className="inline-flex min-h-11 items-center justify-center rounded-button border border-border px-4 text-body-secondary font-semibold text-text-primary hover:bg-surface-muted"
+            >
+              No, volver a Hoy
+            </Link>
+          </div>
         </div>
       )}
       {notaAgregada && (
@@ -283,6 +323,22 @@ export default async function ConsultaPage({
           />
         </section>
 
+        {camposRetirados.length > 0 && (
+          <section>
+            <h2 className="font-display text-sm font-semibold text-text-primary">
+              Registrado antes en esta consulta
+            </h2>
+            <dl className="mt-2 space-y-1 text-body-secondary">
+              {camposRetirados.map(([id, valor]) => (
+                <div key={id}>
+                  <dt className="inline text-text-secondary">{ETIQUETAS_CAMPOS_RETIRADOS[id]}:</dt>{" "}
+                  <dd className="inline text-text-primary">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
         {plantilla && (
           <section>
             <h2 className="font-display text-sm font-semibold text-text-primary">
@@ -331,6 +387,46 @@ export default async function ConsultaPage({
             className="mt-1"
           />
         </section>
+
+        {/* 27-nov-2026: el récipe vive DENTRO de la nota, antes de los
+            botones de guardar y cerrar. Antes era un enlace al final de la
+            página —en un teléfono, debajo de "Guardar y cerrar" y tapado
+            por la barra de abajo— que además salía sin guardar y borraba
+            la nota. "Emitir récipe" es un botón de este formulario: guarda
+            primero (ver guardarYEmitirRecetaAction). */}
+        {(documentos.length > 0 || puedeEmitirDocumento) && (
+          <section>
+            <h2 className="font-display text-sm font-semibold text-text-primary">Récipe</h2>
+            {documentos.length > 0 && (
+              <ul className="mt-2 space-y-2">
+                {documentos.map((documento) => (
+                  <li key={documento.id}>
+                    <DocumentoResumenCard documento={documento} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {puedeEmitirDocumento && !soloLectura && (
+              <Button
+                type="submit"
+                formAction={guardarYEmitirRecetaAction}
+                variant="secondary"
+                fullWidth
+                className="mt-2"
+              >
+                {documentos.length > 0 ? "Emitir otro récipe" : "Emitir récipe"}
+              </Button>
+            )}
+            {puedeEmitirDocumento && soloLectura && (
+              <Link
+                href={`/consultas/${consulta.id}/documentos/nueva`}
+                className="mt-2 inline-block text-sm font-medium text-brand-primary hover:underline"
+              >
+                {documentos.length > 0 ? "Emitir otro récipe" : "Emitir récipe"}
+              </Link>
+            )}
+          </section>
+        )}
 
         {!soloLectura && (
           <Button type="submit" variant="secondary" fullWidth>
@@ -447,37 +543,6 @@ export default async function ConsultaPage({
         </section>
       )}
 
-      <section className="mt-8 border-t border-border pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-text-secondary">
-            Documentos
-          </h2>
-          {puedeEmitirDocumento && (
-            <Link
-              href={`/consultas/${consulta.id}/documentos/nueva`}
-              className="text-sm font-medium text-brand-primary hover:underline"
-            >
-              + Emitir receta
-            </Link>
-          )}
-        </div>
-        {documentos.length === 0 ? (
-          <div className="mt-2">
-            <EmptyState message="Sin documentos emitidos." />
-          </div>
-        ) : (
-          <ul className="mt-2 space-y-2">
-            {documentos.map((documento) => (
-              <li key={documento.id}>
-                <DocumentoResumenCard
-                  consultaId={consulta.id}
-                  documento={documento}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </main>
   );
 }

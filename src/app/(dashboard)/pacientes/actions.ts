@@ -28,6 +28,15 @@ const datosPacienteSchema = z.object({
 export async function crearPacienteAction(formData: FormData) {
   const session = await requireMedico();
 
+  // El generador de récipes (/recipes/nuevo) crea al paciente con este
+  // mismo formulario y, al terminar, sigue directo al récipe. Lista
+  // cerrada de destinos: nunca se redirige a una URL que mande el cliente.
+  const paraReceta = formData.get("destino") === "receta";
+  const volverConError = (codigo: string) =>
+    paraReceta
+      ? `/recipes/nuevo?nuevo=1&error=${codigo}`
+      : `/pacientes/nuevo?error=${codigo}`;
+
   const parseo = datosPacienteSchema.safeParse({
     nombre: String(formData.get("nombre") ?? ""),
     apellido: String(formData.get("apellido") ?? ""),
@@ -41,12 +50,12 @@ export async function crearPacienteAction(formData: FormData) {
   });
 
   if (!parseo.success) {
-    redirect("/pacientes/nuevo?error=1");
+    redirect(volverConError("1"));
   }
 
   const resultadoFecha = parsearFechaOpcional(leerTexto(formData, "fechaNacimiento"));
   if (!resultadoFecha.valida) {
-    redirect("/pacientes/nuevo?error=fecha_invalida");
+    redirect(volverConError("fecha_invalida"));
   }
 
   let pacienteId: string;
@@ -59,10 +68,14 @@ export async function crearPacienteAction(formData: FormData) {
     pacienteId = paciente.id;
   } catch (err) {
     if (err instanceof DocumentoIdentidadDuplicadoError) {
-      redirect("/pacientes/nuevo?error=documento_duplicado");
+      redirect(volverConError("documento_duplicado"));
     }
     throw err;
   }
 
-  redirect(`/pacientes/${pacienteId}`);
+  redirect(
+    paraReceta
+      ? `/recipes/nuevo?pacienteId=${encodeURIComponent(pacienteId)}`
+      : `/pacientes/${pacienteId}`,
+  );
 }

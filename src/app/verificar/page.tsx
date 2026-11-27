@@ -49,14 +49,14 @@ export default async function VerificarPage({
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
       <div className="rounded-card border border-border bg-surface p-6">
         <h1
-          className={`text-heading-3 ${mensaje.tono === "bien" ? "text-text-primary" : "text-amber-900"}`}
+          className={`font-display text-section-title font-semibold ${mensaje.tono === "bien" ? "text-text-primary" : "text-amber-900"}`}
         >
           {mensaje.titulo}
         </h1>
         <p className="mt-2 text-body-secondary text-text-secondary">{mensaje.detalle}</p>
         <Link
           href="/hoy"
-          className="mt-6 inline-flex min-h-touch items-center rounded-input bg-primary px-4 text-body font-semibold text-on-primary"
+          className="mt-6 inline-flex min-h-11 items-center rounded-button bg-brand-primary px-4 text-body-secondary font-semibold text-white hover:bg-brand-primary-hover"
         >
           Ir a mi cuenta
         </Link>

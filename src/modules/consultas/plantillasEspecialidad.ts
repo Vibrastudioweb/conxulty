@@ -52,16 +52,30 @@ export interface CampoPlantilla {
   label: string;
 }
 
+/**
+ * 27-nov-2026: campos que las plantillas pedían y que repetían la sección
+ * Signos vitales de toda consulta (presión, frecuencia, temperatura, peso,
+ * talla). El médico los veía dos veces en la misma pantalla y no sabía cuál
+ * era el que contaba. Se sacaron de las plantillas, pero las consultas
+ * viejas pueden tenerlos escritos: esta tabla sirve para seguir
+ * mostrándolos con su nombre, en solo lectura, y para no borrarlos al
+ * guardar (ver camposRetirados en la página de la consulta).
+ */
+export const ETIQUETAS_CAMPOS_RETIRADOS: Record<string, string> = {
+  pa: "Presión arterial",
+  fc: "Frecuencia cardíaca",
+  temperatura: "Temperatura",
+  peso: "Peso",
+  talla: "Talla",
+  signosVitales: "Signos vitales",
+};
+
 export const PLANTILLAS_ESPECIALIDAD: Record<EspecialidadMedica, CampoPlantilla[]> = {
-  "Medicina general": [
-    { id: "pa", label: "Presión arterial" },
-    { id: "fc", label: "Frecuencia cardíaca" },
-    { id: "temperatura", label: "Temperatura" },
-    { id: "peso", label: "Peso" },
-  ],
+  // Sus cuatro campos eran presión, frecuencia, temperatura y peso: los
+  // mismos de la sección Signos vitales, que ya está en toda consulta. Se
+  // quedó sin campos propios, y resolverPlantilla no pinta una sección vacía.
+  "Medicina general": [],
   Pediatría: [
-    { id: "peso", label: "Peso" },
-    { id: "talla", label: "Talla" },
     { id: "percentilCrecimiento", label: "Percentil de crecimiento" },
     { id: "esquemaVacunacion", label: "Esquema de vacunación" },
     { id: "desarrolloPsicomotor", label: "Desarrollo psicomotor" },
@@ -73,8 +87,6 @@ export const PLANTILLAS_ESPECIALIDAD: Record<EspecialidadMedica, CampoPlantilla[
     { id: "examenPelvico", label: "Examen pélvico" },
   ],
   Cardiología: [
-    { id: "pa", label: "Presión arterial" },
-    { id: "fc", label: "Frecuencia cardíaca" },
     { id: "ritmo", label: "Ritmo" },
     { id: "soplos", label: "Soplos" },
     { id: "hallazgosEcg", label: "Hallazgos de ECG" },
@@ -130,7 +142,6 @@ export const PLANTILLAS_ESPECIALIDAD: Record<EspecialidadMedica, CampoPlantilla[
   "Medicina interna": [
     { id: "comorbilidades", label: "Comorbilidades" },
     { id: "medicacionCronica", label: "Medicación crónica" },
-    { id: "signosVitales", label: "Signos vitales" },
     { id: "planSeguimiento", label: "Plan de seguimiento" },
   ],
   Nefrología: [
@@ -230,7 +241,9 @@ export function resolverPlantilla(input: {
 }): CampoPlantilla[] | null {
   if (input.profesion === "MEDICO") {
     if (!input.especialidad || !esEspecialidadMedica(input.especialidad)) return null;
-    return PLANTILLAS_ESPECIALIDAD[input.especialidad];
+    const campos = PLANTILLAS_ESPECIALIDAD[input.especialidad];
+    // Sin campos propios no hay sección que pintar (Medicina general).
+    return campos.length > 0 ? campos : null;
   }
   if (input.profesion === "ODONTOLOGO" || input.profesion === "PSICOLOGO") {
     return PLANTILLAS_PROFESION[input.profesion];

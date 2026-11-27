@@ -18,7 +18,7 @@ export default async function ResenasPage() {
   if (!organizacion.fichaDirectorioId) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-6 lg:px-8">
-        <h1 className="text-h2 font-semibold text-text-primary">Reseñas</h1>
+        <h1 className="font-display text-page-title font-semibold text-text-primary">Reseñas</h1>
         <div className="mt-4">
           <Alert tone="info" title="Todavía no tienes ficha pública">
             Las reseñas viven en tu ficha del Directorio — completa
@@ -33,7 +33,7 @@ export default async function ResenasPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 lg:px-8">
-      <h1 className="text-h2 font-semibold text-text-primary">Reseñas</h1>
+      <h1 className="font-display text-page-title font-semibold text-text-primary">Reseñas</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Las reseñas de 4 y 5 estrellas se publican solas en tu ficha
         pública. Las de 1 a 3 estrellas quedan acá, esperando tu decisión

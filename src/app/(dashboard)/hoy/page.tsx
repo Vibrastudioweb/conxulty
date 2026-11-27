@@ -6,6 +6,7 @@ import {
   CalendarCheck2,
   CircleDollarSign,
   IdCard,
+  FileText,
   Plus,
   UserCheck,
   Wallet,
@@ -396,6 +397,18 @@ export default async function HoyPage() {
           <section>
             <SectionLabel>Accesos rápidos</SectionLabel>
             <div className="mt-2 grid grid-cols-1 gap-3">
+              {/* 27-nov-2026, pedido del usuario: récipe para un paciente
+                  nuevo o existente sin abrir consulta (ver /recipes/nuevo).
+                  Es del plan Pro, igual que el récipe de una consulta. */}
+              {tienePro && (
+                <QuickActionTile
+                  href="/recipes/nuevo"
+                  icon={FileText}
+                  title="Generar récipe"
+                  subtitle="Sin abrir consulta"
+                  accent="indigo"
+                />
+              )}
               <QuickActionTile
                 href="/agenda"
                 icon={CalendarDays}

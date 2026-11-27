@@ -34,39 +34,86 @@ export interface ContenidoReceta {
  * consulta, aquí sí se permite EN_CURSO además de CERRADA: una receta puede
  * necesitarse durante la atención, no solo al cierre.
  */
+export class PacienteParaRecetaInvalidoError extends Error {
+  constructor(mensaje = "El paciente no existe, está archivado o no pertenece a esta organización.") {
+    super(mensaje);
+    this.name = "PacienteParaRecetaInvalidoError";
+  }
+}
+
+/**
+ * Emite un documento. Con `consultaId`, sobre esa consulta (el paciente
+ * sale de ella). Sin consulta, con `pacienteId`: un récipe suelto
+ * (27-nov-2026, generador de récipes de Hoy) — el control mensual de un
+ * crónico, un familiar que viene por el tratamiento — sin inventar una
+ * consulta que no ocurrió.
+ */
 export async function emitirDocumento(input: {
   organizacionId: string;
   actorId: string;
   medicoId: string;
-  consultaId: string;
+  consultaId?: string | null;
+  pacienteId?: string | null;
   tipo: TipoDocumento;
   contenido: ContenidoReceta;
 }): Promise<{ documentoId: string }> {
-  const consulta = await prisma.consulta.findFirst({
-    where: { id: input.consultaId, organizacionId: input.organizacionId },
-    select: { pacienteId: true, estado: true },
-  });
+  let pacienteId: string;
 
-  if (!consulta) {
-    throw new ConsultaNoEncontradaError();
+  if (input.consultaId) {
+    const consulta = await prisma.consulta.findFirst({
+      where: { id: input.consultaId, organizacionId: input.organizacionId },
+      select: { pacienteId: true, estado: true },
+    });
+
+    if (!consulta) {
+      throw new ConsultaNoEncontradaError();
+    }
+
+    if (consulta.estado === "ANULADA") {
+      throw new EstadoConsultaInvalidoError(
+        "No se puede emitir un documento sobre una consulta anulada.",
+      );
+    }
+
+    // Si además vino un paciente, tiene que ser el de la consulta.
+    if (input.pacienteId && input.pacienteId !== consulta.pacienteId) {
+      throw new PacienteParaRecetaInvalidoError("El paciente no es el de la consulta.");
+    }
+
+    await validarConsistenciaDocumento({
+      organizacionId: input.organizacionId,
+      consultaId: input.consultaId,
+      medicoId: input.medicoId,
+    });
+    pacienteId = consulta.pacienteId;
+  } else {
+    if (!input.pacienteId) {
+      throw new PacienteParaRecetaInvalidoError("Falta el paciente.");
+    }
+    // findFirst con organización: un id de paciente de otro consultorio no
+    // existe para este, ni siquiera para saber que existe.
+    const paciente = await prisma.paciente.findFirst({
+      where: { id: input.pacienteId, organizacionId: input.organizacionId },
+      select: { activo: true },
+    });
+    if (!paciente || !paciente.activo) {
+      throw new PacienteParaRecetaInvalidoError();
+    }
+    const medico = await prisma.medico.findFirst({
+      where: { id: input.medicoId, organizacionId: input.organizacionId },
+      select: { id: true },
+    });
+    if (!medico) {
+      throw new PacienteParaRecetaInvalidoError("El médico no pertenece a esta organización.");
+    }
+    pacienteId = input.pacienteId;
   }
-
-  if (consulta.estado === "ANULADA") {
-    throw new EstadoConsultaInvalidoError(
-      "No se puede emitir un documento sobre una consulta anulada.",
-    );
-  }
-
-  await validarConsistenciaDocumento({
-    organizacionId: input.organizacionId,
-    consultaId: input.consultaId,
-    medicoId: input.medicoId,
-  });
 
   const documento = await prisma.documento.create({
     data: {
       organizacionId: input.organizacionId,
-      consultaId: input.consultaId,
+      pacienteId,
+      consultaId: input.consultaId ?? null,
       medicoId: input.medicoId,
       tipo: input.tipo,
       contenido: input.contenido as unknown as Prisma.InputJsonValue,
@@ -79,8 +126,8 @@ export async function emitirDocumento(input: {
     accion: "emitir_documento",
     entidadTipo: "Documento",
     entidadId: documento.id,
-    pacienteId: consulta.pacienteId,
-    cambios: { tipo: input.tipo },
+    pacienteId,
+    cambios: { tipo: input.tipo, ...(input.consultaId ? {} : { sinConsulta: true }) },
   });
 
   return { documentoId: documento.id };
@@ -136,7 +183,7 @@ export async function anularDocumento(input: {
 
   const documento = await prisma.documento.findFirst({
     where: { id: input.documentoId, organizacionId: input.organizacionId },
-    select: { anuladoEn: true, consulta: { select: { pacienteId: true } } },
+    select: { anuladoEn: true, pacienteId: true },
   });
 
   if (!documento) {
@@ -164,7 +211,7 @@ export async function anularDocumento(input: {
     accion: "anular_documento",
     entidadTipo: "Documento",
     entidadId: input.documentoId,
-    pacienteId: documento.consulta.pacienteId,
+    pacienteId: documento.pacienteId,
     cambios: { motivo },
   });
 }
@@ -207,7 +254,9 @@ export async function listarDocumentosDelPaciente(input: {
   return prisma.documento.findMany({
     where: {
       organizacionId: input.organizacionId,
-      consulta: { pacienteId: input.pacienteId },
+      // Por el paciente del documento, no por el de la consulta: así entran
+      // también los récipes sueltos, que no tienen consulta.
+      pacienteId: input.pacienteId,
     },
     select: {
       id: true,
@@ -232,18 +281,18 @@ export async function obtenerDocumento(input: {
   return prisma.documento.findFirst({
     where: { id: input.documentoId, organizacionId: input.organizacionId },
     include: {
-      consulta: {
+      // El paciente va directo en el documento: un récipe suelto no tiene
+      // consulta de la que sacarlo.
+      paciente: {
         select: {
-          paciente: {
-            select: {
-              nombre: true,
-              apellido: true,
-              documentoIdentidad: true,
-              fechaNacimiento: true,
-            },
-          },
+          id: true,
+          nombre: true,
+          apellido: true,
+          documentoIdentidad: true,
+          fechaNacimiento: true,
         },
       },
+      consulta: { select: { id: true, estado: true } },
       medico: {
         select: {
           especialidad: true,
@@ -259,4 +308,27 @@ export async function obtenerDocumento(input: {
       organizacion: { select: { nombre: true } },
     },
   });
+}
+
+/** Récipes no anulados de una consulta — para decidir si al cerrarla hay
+ *  que preguntar por el récipe. */
+export async function contarRecetasVigentes(input: {
+  organizacionId: string;
+  consultaId: string;
+}): Promise<number> {
+  return prisma.documento.count({
+    where: {
+      organizacionId: input.organizacionId,
+      consultaId: input.consultaId,
+      tipo: "RECETA",
+      anuladoEn: null,
+    },
+  });
+}
+
+/** Dónde se ve un documento. Una sola ruta para todos, tengan o no
+ *  consulta (la vieja, /consultas/[id]/documentos/[documentoId], redirige
+ *  acá para no romper enlaces ya guardados o impresos). */
+export function rutaDocumento(documentoId: string): string {
+  return `/recipes/${encodeURIComponent(documentoId)}`;
 }

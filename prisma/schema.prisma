@@ -283,6 +283,7 @@ model Paciente {
   citas                      Cita[]
   cobros                     Cobro[]
   consultas                  Consulta[]
+  documentos                 Documento[]
   odontogramas               Odontograma[]
   organizacion               Organizacion        @relation(fields: [organizacionId], references: [id])
 
@@ -480,7 +481,13 @@ model Odontograma {
 model Documento {
   id             String        @id @default(cuid())
   organizacionId String
-  consultaId     String
+  /// De quién es el récipe. Antes se deducía de la consulta; desde que un
+  /// récipe puede emitirse SIN consulta (generador de récipes de Hoy,
+  /// 27-nov-2026), el paciente va en el documento mismo.
+  pacienteId     String
+  /// La consulta en la que se emitió, si hubo una. Null = récipe suelto:
+  /// un control de crónico, un familiar que pide repetir el tratamiento.
+  consultaId     String?
   medicoId       String
   tipo           TipoDocumento
   contenido      Json
@@ -490,11 +497,13 @@ model Documento {
   /// marcada como anulada la deja diciendo la verdad.
   anuladoEn      DateTime?
   motivoAnulacion String?
-  consulta       Consulta      @relation(fields: [consultaId], references: [id])
+  consulta       Consulta?     @relation(fields: [consultaId], references: [id])
+  paciente       Paciente      @relation(fields: [pacienteId], references: [id])
   medico         Medico        @relation(fields: [medicoId], references: [id])
   organizacion   Organizacion  @relation(fields: [organizacionId], references: [id])
 
   @@index([organizacionId, consultaId])
+  @@index([organizacionId, pacienteId, fechaEmision])
   @@map("documentos")
 }
 

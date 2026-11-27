@@ -56,8 +56,8 @@ await correr("Anular consultas y recetas", async () => {
       insert into consultas (id, "organizacionId", "pacienteId", "medicoId", estado, "motivoConsulta", "updatedAt")
       values ('${CONSULTA}', '${ORG}', '${PACIENTE}', '${MEDICO}', '${estado}', 'Dolor de cabeza', now())`);
     await ejecutar(`
-      insert into documentos (id, "organizacionId", "consultaId", "medicoId", tipo, contenido, "fechaEmision")
-      values ('${DOCUMENTO}', '${ORG}', '${CONSULTA}', '${MEDICO}', 'RECETA',
+      insert into documentos (id, "organizacionId", "pacienteId", "consultaId", "medicoId", tipo, contenido, "fechaEmision")
+      values ('${DOCUMENTO}', '${ORG}', '${PACIENTE}', '${CONSULTA}', '${MEDICO}', 'RECETA',
               '{"medicamentos":[{"nombre":"Ibuprofeno","indicaciones":"1 cada 8h"}],"indicacionesGenerales":null}',
               now())`);
   }
@@ -141,7 +141,15 @@ await correr("Anular consultas y recetas", async () => {
 
   // ── 5. Anular una receta sola ─────────────────────────────────────
   await sembrarConsultaConReceta();
+  // Desde el 27-nov-2026 todo récipe vive en /recipes/[id]. La dirección
+  // vieja tiene que seguir llevando al mismo papel: hay enlaces guardados.
   await pagina.goto(`${BASE_URL}/consultas/${CONSULTA}/documentos/${DOCUMENTO}`);
+  await pagina.waitForURL(new RegExp(`/recipes/${DOCUMENTO}`), { timeout: 15000 }).catch(() => {});
+  comprobar(
+    "La dirección vieja de un récipe lleva a la nueva",
+    pagina.url().endsWith(`/recipes/${DOCUMENTO}`),
+    pagina.url(),
+  );
   await pagina.locator("summary", { hasText: "Anular esta receta" }).click();
   await pagina.locator('input[name="motivoAnulacion"]').first().waitFor({ timeout: 10000 });
   await pagina.evaluate(() => {
@@ -163,18 +171,17 @@ await correr("Anular consultas y recetas", async () => {
   );
 
   // ── 6. El papel impreso tiene que decir que no vale ───────────────
-  await pagina.goto(`${BASE_URL}/consultas/${CONSULTA}/documentos/${DOCUMENTO}`);
-  const sello = await pagina.evaluate(() => {
-    const el = [...document.querySelectorAll("p")].find((p) => p.textContent.trim() === "Anulada");
-    if (!el) return "sin-sello";
-    // Lo que importa: que el sello NO esté oculto al imprimir.
-    let nodo = el;
-    while (nodo && nodo !== document.body) {
-      if (nodo.className && String(nodo.className).includes("print:hidden")) return "oculto-al-imprimir";
-      nodo = nodo.parentElement;
-    }
-    return "visible-al-imprimir";
-  });
+  // Se mira la página como la ve la impresora: con los estilos de
+  // impresión puestos, lo que no se ve no sale en el papel.
+  await pagina.goto(`${BASE_URL}/recipes/${DOCUMENTO}`);
+  await pagina.locator(".rx-anulada").first().waitFor({ state: "attached", timeout: 10000 }).catch(() => {});
+  await pagina.emulateMedia({ media: "print" });
+  const sello = (await pagina.locator(".rx-anulada").count()) === 0
+    ? "sin-sello"
+    : (await pagina.locator(".rx-anulada").first().isVisible())
+      ? "visible-al-imprimir"
+      : "oculto-al-imprimir";
+  await pagina.emulateMedia({ media: "screen" });
   comprobar("El sello de anulada también sale al imprimir", sello === "visible-al-imprimir", sello);
 
   // ── 7. El odontograma guarda historia ─────────────────────────────

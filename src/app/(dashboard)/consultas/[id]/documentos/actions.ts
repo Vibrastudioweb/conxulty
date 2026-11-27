@@ -1,25 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { requireMedicoSesion, requirePro } from "@/modules/core/autorizacion";
-import { obtenerConsulta } from "@/modules/core/consultas";
-import { emitirDocumento, type ContenidoReceta } from "@/modules/documentos/documentos";
-import { EstadoConsultaInvalidoError } from "@/modules/core/consultas";
-
-const NUMERO_LINEAS_MEDICAMENTO = 4;
-
-const medicamentoSchema = z.object({
-  nombre: z.string().trim().min(1),
-  indicaciones: z.string().trim().min(1),
-});
-
-const recetaSchema = z.object({
-  medicamentos: z
-    .array(medicamentoSchema)
-    .min(1, "Agrega al menos un medicamento."),
-  indicacionesGenerales: z.string().trim().nullable(),
-});
+import { obtenerConsulta, EstadoConsultaInvalidoError } from "@/modules/core/consultas";
+import { emitirDocumento, rutaDocumento } from "@/modules/documentos/documentos";
+import { leerRecetaDeFormulario } from "@/modules/documentos/formularioReceta";
 
 export async function emitirRecetaAction(formData: FormData) {
   const { session, medico } = await requireMedicoSesion();
@@ -43,31 +28,10 @@ export async function emitirRecetaAction(formData: FormData) {
     redirect("/hoy");
   }
 
-  const medicamentos: { nombre: string; indicaciones: string }[] = [];
-  for (let i = 1; i <= NUMERO_LINEAS_MEDICAMENTO; i++) {
-    const nombre = String(formData.get(`medicamentoNombre${i}`) ?? "").trim();
-    const indicaciones = String(
-      formData.get(`medicamentoIndicaciones${i}`) ?? "",
-    ).trim();
-    if (nombre || indicaciones) {
-      medicamentos.push({ nombre, indicaciones });
-    }
-  }
-
-  const indicacionesGeneralesCampo = String(
-    formData.get("indicacionesGenerales") ?? "",
-  ).trim();
-
-  const parseo = recetaSchema.safeParse({
-    medicamentos,
-    indicacionesGenerales: indicacionesGeneralesCampo || null,
-  });
-
-  if (!parseo.success) {
+  const contenido = leerRecetaDeFormulario(formData);
+  if (!contenido) {
     redirect(`/consultas/${consultaId}/documentos/nueva?error=1`);
   }
-
-  const contenido: ContenidoReceta = parseo.data;
 
   let documentoId: string;
   try {
@@ -86,5 +50,5 @@ export async function emitirRecetaAction(formData: FormData) {
     throw err;
   }
 
-  redirect(`/consultas/${consultaId}/documentos/${documentoId}`);
+  redirect(rutaDocumento(documentoId));
 }

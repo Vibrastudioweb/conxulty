@@ -29,7 +29,7 @@ export default async function FichaEntidadPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 lg:px-8">
-      <h1 className="text-h2 font-semibold text-text-primary">Mi ficha pública</h1>
+      <h1 className="font-display text-page-title font-semibold text-text-primary">Mi ficha pública</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Lo que ve cualquier persona en el Directorio CONXULTY cuando busca tu
         centro.

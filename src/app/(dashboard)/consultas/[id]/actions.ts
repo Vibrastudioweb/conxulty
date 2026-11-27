@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireMedicoSesion, requirePro } from "@/modules/core/autorizacion";
+import { contarRecetasVigentes } from "@/modules/documentos/documentos";
 import {
   obtenerConsulta,
   guardarConsulta,
@@ -49,6 +50,8 @@ async function guardarDesdeFormulario(
     actorId: string;
     consultaId: string;
     medico: { profesion: Parameters<typeof resolverPlantilla>[0]["profesion"]; especialidad: string | null };
+    /** Lo que ya tenía guardado la consulta en camposEspecialidad. */
+    valoresPrevios: unknown;
   },
 ): Promise<void> {
   const campos: CamposClinicos = {
@@ -84,7 +87,15 @@ async function guardarDesdeFormulario(
   if (plantilla) {
     const presentes = plantilla.some((c) => formData.get(`especialidad_${c.id}`) !== null);
     if (presentes) {
-      camposEspecialidad = {};
+      // Se arranca de lo que ya estaba guardado SIN los campos de la
+      // plantilla actual: así se conservan los valores de campos que la
+      // plantilla ya no pide (ver ETIQUETAS_CAMPOS_RETIRADOS) y, a la vez,
+      // un campo actual que el médico vació queda vacío.
+      const idsActuales = new Set(plantilla.map((c) => c.id));
+      const previos = (ctx.valoresPrevios as Record<string, string> | null) ?? {};
+      camposEspecialidad = Object.fromEntries(
+        Object.entries(previos).filter(([id]) => !idsActuales.has(id)),
+      );
       for (const campo of plantilla) {
         const valor = leerCampo(formData, `especialidad_${campo.id}`);
         if (valor) camposEspecialidad[campo.id] = valor;
@@ -126,6 +137,7 @@ export async function guardarConsultaAction(formData: FormData) {
       actorId: session.user.id,
       consultaId,
       medico: consultaExistente.medico,
+      valoresPrevios: consultaExistente.camposEspecialidad,
     });
   } catch {
     redirect(`/consultas/${consultaId}?error=1`);
@@ -161,6 +173,7 @@ export async function cerrarConsultaAction(formData: FormData) {
       actorId: session.user.id,
       consultaId,
       medico: consultaExistente.medico,
+      valoresPrevios: consultaExistente.camposEspecialidad,
     });
     await cerrarConsulta({
       organizacionId: session.user.organizacionId,
@@ -171,7 +184,61 @@ export async function cerrarConsultaAction(formData: FormData) {
     redirect(`/consultas/${consultaId}?error=1`);
   }
 
+  // 27-nov-2026: si se cierra sin récipe, se pregunta. Antes iba directo
+  // a Hoy, y hacer el récipe después costaba cinco pasos (buscar al
+  // paciente, su historial, la consulta, bajar hasta el final) con el
+  // paciente esperando. Con récipe ya emitido, no hay nada que preguntar.
+  const recetasVigentes = await contarRecetasVigentes({
+    organizacionId: session.user.organizacionId,
+    consultaId,
+  });
+  if (recetasVigentes === 0) {
+    redirect(`/consultas/${consultaId}?cerrada=1`);
+  }
   redirect("/hoy");
+}
+
+/**
+ * "Emitir récipe" desde la consulta: guarda la nota y RECIÉN DESPUÉS abre
+ * el récipe.
+ *
+ * 27-nov-2026: antes "+ Emitir receta" era un enlace que salía de la
+ * página sin guardar nada. El orden natural del médico —escribir la nota,
+ * hacer el récipe, cerrar— le borraba la nota: volvía y estaba vacía, y si
+ * pulsaba "Guardar y cerrar" la consulta quedaba sellada sin nada. Ahora es
+ * un botón del mismo formulario que la nota, como "Guardar y cerrar".
+ */
+export async function guardarYEmitirRecetaAction(formData: FormData) {
+  const { session, medico } = await requireMedicoSesion();
+  await requirePro("consultas");
+
+  const consultaId = String(formData.get("consultaId") ?? "");
+  if (!consultaId) {
+    throw new Error("Falta la consulta.");
+  }
+
+  const consultaExistente = await obtenerConsulta({
+    organizacionId: session.user.organizacionId,
+    consultaId,
+  });
+
+  if (!consultaExistente || consultaExistente.medicoId !== medico.id) {
+    redirect("/hoy");
+  }
+
+  try {
+    await guardarDesdeFormulario(formData, {
+      organizacionId: session.user.organizacionId,
+      actorId: session.user.id,
+      consultaId,
+      medico: consultaExistente.medico,
+      valoresPrevios: consultaExistente.camposEspecialidad,
+    });
+  } catch {
+    redirect(`/consultas/${consultaId}?error=1`);
+  }
+
+  redirect(`/consultas/${consultaId}/documentos/nueva`);
 }
 
 /**

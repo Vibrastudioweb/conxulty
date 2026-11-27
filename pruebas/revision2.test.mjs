@@ -201,7 +201,15 @@ await correr("Errores de un clic en el núcleo clínico", async () => {
   await pagina.locator('[name="medicamentoNombre1"]').fill("Ibuprofeno 400 mg");
   await pagina.locator('[name="medicamentoNombre1"]').press("Enter");
   await pagina.waitForURL(/error=/, { timeout: 10000 });
-  await pagina.waitForTimeout(800);
+  // El respaldo se repone cuando la página termina de hidratar; con la
+  // máquina cargada eso tarda. Se espera al valor, no un tiempo fijo.
+  await pagina
+    .waitForFunction(
+      () => document.querySelector('[name="medicamentoNombre1"]')?.value === "Ibuprofeno 400 mg",
+      null,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
   comprobar(
     "La receta rechazada vuelve con lo que el médico había escrito",
     (await pagina.locator('[name="medicamentoNombre1"]').inputValue()) === "Ibuprofeno 400 mg",

@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/Card";
 import { ETIQUETAS_TIPO_DOCUMENTO } from "./tipoDocumento";
-import type { listarDocumentosDeConsulta } from "@/modules/documentos/documentos";
+import { rutaDocumento, type listarDocumentosDeConsulta } from "@/modules/documentos/documentos";
 
 export type DocumentoResumen = Awaited<
   ReturnType<typeof listarDocumentosDeConsulta>
@@ -14,15 +14,9 @@ function formatearFecha(fecha: Date) {
   });
 }
 
-export function DocumentoResumenCard({
-  consultaId,
-  documento,
-}: {
-  consultaId: string;
-  documento: DocumentoResumen;
-}) {
+export function DocumentoResumenCard({ documento }: { documento: DocumentoResumen }) {
   return (
-    <Card href={`/consultas/${consultaId}/documentos/${documento.id}`}>
+    <Card href={rutaDocumento(documento.id)}>
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
           {ETIQUETAS_TIPO_DOCUMENTO[documento.tipo] ?? documento.tipo}

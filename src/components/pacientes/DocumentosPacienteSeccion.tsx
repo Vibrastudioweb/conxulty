@@ -22,7 +22,7 @@ export function DocumentosPacienteSeccion({ documentos }: { documentos: Document
           <ul className="space-y-2">
             {documentos.map((documento) => (
               <li key={documento.id}>
-                <DocumentoResumenCard consultaId={documento.consultaId} documento={documento} />
+                <DocumentoResumenCard documento={documento} />
               </li>
             ))}
           </ul>

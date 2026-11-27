@@ -14,7 +14,6 @@ import { listarEventosDelPaciente } from "@/modules/trazabilidad";
 import { formatearFechaISO } from "@/components/citas/fecha";
 import {
   iniciarConsultaAction,
-  recetarAction,
   archivarPacienteAction,
   reactivarPacienteAction,
   crearAntecedenteAction,
@@ -290,20 +289,17 @@ export default async function PacientePage({
           >
             + Nueva cita
           </Link>
-          {/* "Recetar" directo desde la ficha (ver changelog punto 62: el
-              usuario pidió poder "entrar al paciente e ir a recetas" sin
-              que dependa de una consulta EN_CURSO ya abierta). Reutiliza
-              recetarAction, que abre/continúa la consulta y aterriza
-              directo en el formulario de la receta — misma regla de
-              citaNoDisponible que ya aplica a "Iniciar consulta". */}
-          {tienePro && !citaNoDisponible && (
-            <form action={recetarAction}>
-              <input type="hidden" name="pacienteId" value={paciente.id} />
-              {citaId && <input type="hidden" name="citaId" value={citaId} />}
-              <Button type="submit" variant="secondary">
-                Recetar
-              </Button>
-            </form>
+          {/* "Recetar" desde la ficha. Desde el 27-nov-2026 abre un récipe
+              suelto (sin consulta, ver /recipes/nuevo): antes abría una
+              consulta solo para poder recetar, y esas consultas vacías
+              contaban como atendidas en los reportes. */}
+          {tienePro && (
+            <Link
+              href={`/recipes/nuevo?pacienteId=${encodeURIComponent(paciente.id)}`}
+              className="inline-flex items-center rounded-button border border-border px-4 py-2 text-body-secondary font-semibold text-text-primary transition hover:bg-surface-muted"
+            >
+              Recetar
+            </Link>
           )}
           <form action={archivarPacienteAction} className="ml-auto">
             <input type="hidden" name="pacienteId" value={paciente.id} />
@@ -404,10 +400,7 @@ export default async function PacientePage({
                 <ul className="mt-2 space-y-2">
                   {documentos.slice(0, 3).map((documento) => (
                     <li key={documento.id}>
-                      <DocumentoResumenCard
-                        consultaId={documento.consultaId}
-                        documento={documento}
-                      />
+                      <DocumentoResumenCard documento={documento} />
                     </li>
                   ))}
                 </ul>

@@ -69,7 +69,9 @@ export async function obtenerComprobante(input: {
       consulta: {
         select: {
           documentos: {
-            where: { tipo: "RECETA" },
+            // Un récipe anulado no va al comprobante del paciente: se
+            // conserva en la historia, pero no tiene validez.
+            where: { tipo: "RECETA", anuladoEn: null },
             select: { contenido: true, fechaEmision: true },
             orderBy: { fechaEmision: "desc" },
           },
