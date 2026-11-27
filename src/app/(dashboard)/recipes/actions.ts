@@ -11,6 +11,7 @@ import {
   PacienteParaRecetaInvalidoError,
 } from "@/modules/documentos/documentos";
 import { leerRecetaDeFormulario } from "@/modules/documentos/formularioReceta";
+import { completarDatosRecipe, type CampoRecipe } from "@/modules/documentos/datosDelMedico";
 
 /**
  * Récipe suelto: para un paciente, sin consulta. Es el caso del paciente
@@ -98,4 +99,34 @@ export async function anularDocumentoAction(formData: FormData) {
   }
 
   redirect(`${destino}?anulado=1`);
+}
+
+/**
+ * Completa, desde la pantalla del récipe, los datos del médico que le
+ * faltan al papel (MPPS, colegio, cédula) — sin mandarlo a Mi ficha
+ * pública. El médico sale de la sesión; el documento solo dice a dónde
+ * volver.
+ */
+export async function completarDatosRecipeAction(formData: FormData) {
+  const { session, medico } = await requireMedicoSesion();
+
+  const documentoId = String(formData.get("documentoId") ?? "");
+  const destino = documentoId ? rutaDocumento(documentoId) : "/hoy";
+
+  const leer = (campo: CampoRecipe) => {
+    const valor = formData.get(campo);
+    return valor === null ? undefined : String(valor);
+  };
+  const guardados = await completarDatosRecipe({
+    organizacionId: session.user.organizacionId,
+    actorId: session.user.id,
+    medicoId: medico.id,
+    valores: {
+      numeroMpps: leer("numeroMpps"),
+      numeroColegiado: leer("numeroColegiado"),
+      cedula: leer("cedula"),
+    },
+  });
+
+  redirect(`${destino}?${guardados.length > 0 ? "datos=1" : "error=datos_vacios"}`);
 }

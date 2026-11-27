@@ -160,6 +160,50 @@ await correr("Récipes, con y sin consulta", async () => {
     pantallaSuelta.slice(0, 200),
   );
 
+  // ── 4a. Si al médico le faltan datos, se le pide en el récipe ────
+  // Antes la línea del MPPS simplemente no salía y el médico se enteraba
+  // en la farmacia. La médica sembrada no tiene MPPS, colegio ni cédula.
+  await ejecutar(`update medicos set "numeroMpps" = null, "numeroColegiado" = null, cedula = null where id = '${MEDICO}'`);
+  await pagina.goto(urlSuelto);
+  const aviso = await esperarTexto(pagina, "A tu récipe le falta");
+  comprobar(
+    "Avisa antes de imprimir qué datos del médico faltan",
+    aviso.includes("A tu récipe le falta: MPPS, N.º de colegio (C.M.), Tu cédula"),
+    aviso.slice(0, 200),
+  );
+  await pagina.locator('main input[name="numeroMpps"]').fill("654321");
+  await pagina.getByRole("button", { name: "Guardar y actualizar el récipe" }).click();
+  await esperarEnBase(`select "numeroMpps" from medicos where id = '${MEDICO}'`, "654321");
+  await pagina.waitForURL(/datos=1/, { timeout: 15000 });
+  const despues = await esperarTexto(pagina, "A tu récipe le falta");
+  comprobar(
+    "Lo completa ahí mismo, sin ir a configuración, y el aviso pide solo lo que queda",
+    (await valor(`select "numeroMpps" from medicos where id = '${MEDICO}'`)) === "654321" &&
+      despues.includes("le falta: N.º de colegio (C.M.), Tu cédula"),
+    despues.slice(0, 200),
+  );
+  comprobar(
+    "Y el récipe impreso ya sale con el MPPS",
+    (await pagina.locator(".rx-credenciales").first().textContent())?.includes("MPPS 654321") === true,
+  );
+  // Este formulario completa, no edita: una petición armada a mano no
+  // puede cambiar un MPPS que ya está cargado.
+  await pagina.evaluate(() => {
+    const form = document.querySelector('input[name="documentoId"]').form;
+    const campo = document.createElement("input");
+    campo.name = "numeroMpps";
+    campo.value = "000000";
+    form.appendChild(campo);
+    form.querySelector('input[name="cedula"]').value = "V-15.555.555";
+    form.requestSubmit();
+  });
+  await esperarEnBase(`select cedula from medicos where id = '${MEDICO}'`, "V-15.555.555");
+  comprobar(
+    "No deja pisar un dato que ya estaba cargado",
+    (await valor(`select "numeroMpps" from medicos where id = '${MEDICO}'`)) === "654321",
+    await valor(`select "numeroMpps" from medicos where id = '${MEDICO}'`),
+  );
+
   // ── 4b. El papel: QR solo con ficha vigente, conxulty.com siempre ─
   // Un QR "Agenda tu control" que lleva a una ficha apagada le promete al
   // paciente una cita que no puede pedir.

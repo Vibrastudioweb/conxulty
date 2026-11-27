@@ -298,6 +298,9 @@ export async function obtenerDocumento(input: {
           especialidad: true,
           numeroColegiado: true,
           // Membrete del formato de impresión (RecetaImprimible).
+          id: true,
+          usuarioId: true,
+          profesion: true,
           numeroMpps: true,
           cedula: true,
           telefonoPublico: true,

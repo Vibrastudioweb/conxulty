@@ -14,14 +14,16 @@ import QRCode from "qrcode";
 import { enlaceFichaParaRecipe } from "@/modules/directorio/enlaceFicha";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { anularDocumentoAction } from "../actions";
+import { Input } from "@/components/ui/Input";
+import { anularDocumentoAction, completarDatosRecipeAction } from "../actions";
+import { camposFaltantesRecipe, ETIQUETAS_CAMPO_RECIPE } from "@/modules/documentos/datosDelMedico";
 
 export default async function RecipePage({
   params,
   searchParams,
 }: {
   params: Promise<{ documentoId: string }>;
-  searchParams: Promise<{ anulado?: string; error?: string }>;
+  searchParams: Promise<{ anulado?: string; error?: string; datos?: string }>;
 }) {
   // Lectura: cualquier médico de la organización puede ver un documento
   // emitido, aunque no sea quien lo emitió (mismo criterio que Historia
@@ -32,7 +34,7 @@ export default async function RecipePage({
     return <PanelSoloPro modulo="documentos" />;
   }
   const { documentoId } = await params;
-  const { anulado, error } = await searchParams;
+  const { anulado, error, datos } = await searchParams;
 
   const documento = await obtenerDocumento({
     organizacionId: session.user.organizacionId,
@@ -44,6 +46,14 @@ export default async function RecipePage({
   }
 
   const contenido = documento.contenido as unknown as ContenidoReceta;
+
+  // Lo que le falta al papel (MPPS, colegio, cédula). Solo se le ofrece
+  // completarlo al médico que lo emitió —son SUS datos— y no en un récipe
+  // anulado, que no se va a usar.
+  const faltan =
+    documento.medico.usuarioId === session.user.id && !documento.anuladoEn
+      ? camposFaltantesRecipe(documento.medico)
+      : [];
 
   // QR "Agenda tu control": solo con ficha publicada y vigente. Un récipe
   // anulado no lo lleva — no tiene por qué invitar a nada.
@@ -174,12 +184,6 @@ export default async function RecipePage({
               ? ` · Col. ${documento.medico.numeroColegiado}`
               : ""}
           </div>
-          <div>
-            <span className="font-medium text-text-primary">
-              Organización:
-            </span>{" "}
-            {documento.organizacion.nombre}
-          </div>
         </dl>
 
         <div className="mt-6 space-y-3">
@@ -204,6 +208,54 @@ export default async function RecipePage({
           </p>
         )}
       </div>
+
+      {datos && faltan.length === 0 && (
+        <div className="mt-4 print:hidden">
+          <Alert tone="success">Listo, tu récipe ya sale con tus datos completos.</Alert>
+        </div>
+      )}
+
+      {/* 27-nov-2026: antes, si al médico le faltaba el MPPS, la línea
+          simplemente no salía y se enteraba en la farmacia. Ahora se le
+          dice antes de imprimir y lo completa acá mismo. */}
+      {faltan.length > 0 && (
+        <form
+          action={completarDatosRecipeAction}
+          className="mt-4 rounded-card border-2 border-amber-400 bg-amber-50 p-4 print:hidden"
+        >
+          <input type="hidden" name="documentoId" value={documento.id} />
+          <p className="text-body font-semibold text-amber-950">
+            A tu récipe le falta: {faltan.map((c) => ETIQUETAS_CAMPO_RECIPE[c].etiqueta).join(", ")}
+          </p>
+          <p className="mt-1 text-body-secondary text-amber-950">
+            Sin esto, en la farmacia te lo pueden rechazar. Complétalo aquí y sale en este y en
+            todos tus récipes.
+          </p>
+          {error === "datos_vacios" && (
+            <p className="mt-2 text-body-secondary font-semibold text-red-700">
+              Escribe al menos uno de los datos.
+            </p>
+          )}
+          <div className="mt-3 space-y-3">
+            {faltan.map((campo) => (
+              <label key={campo} className="block">
+                <span className="mb-1 block text-sm font-medium text-text-primary">
+                  {ETIQUETAS_CAMPO_RECIPE[campo].etiqueta}
+                </span>
+                <Input
+                  name={campo}
+                  maxLength={40}
+                  placeholder={`Ej. ${ETIQUETAS_CAMPO_RECIPE[campo].ejemplo}`}
+                  autoComplete="off"
+                />
+              </label>
+            ))}
+          </div>
+          <Button type="submit" fullWidth className="mt-3">
+            Guardar y actualizar el récipe
+          </Button>
+        </form>
+      )}
 
       <div className="mt-4 flex flex-col gap-2 print:hidden">
         <PrintButton />
