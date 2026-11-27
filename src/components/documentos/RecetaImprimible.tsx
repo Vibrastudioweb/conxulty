@@ -271,8 +271,8 @@ function Mitad({
     medico.cedula ? `C.I. ${medico.cedula}` : null,
   ].filter(Boolean);
   const contacto = [
-    // El nombre del consultorio solo aporta si no es el mismo del médico.
-    consultorio.nombre !== medico.nombre ? consultorio.nombre : null,
+    // Sin nombre del consultorio (27-nov-2026, decisión del founder): el
+    // récipe es del médico; al pie basta dónde queda y cómo llamarlo.
     consultorio.direccion,
     medico.telefono ? `Tel. ${medico.telefono}` : null,
     total > 1 ? `Hoja ${numero} de ${total}` : null,
