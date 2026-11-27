@@ -58,6 +58,12 @@ export async function limpiar() {
     `delete from medicos where "organizacionId" in ${orgs}`,
     `delete from usuarios where "organizacionId" in ${orgs}`,
     `delete from organizaciones where id in ${orgs}`,
+    // Los frenos de intentos (login, reservas por conexión) no cuelgan de
+    // ninguna organización: guardan una huella de la IP. Sin esto, correr
+    // las pruebas varias veces en la misma hora deja bloqueadas las IP de
+    // prueba y `reserva` falla por la corrida anterior, no por el código.
+    // Se puede borrar entero porque esta base es local (exigirBaseLocal).
+    `delete from intentos_acceso`,
   ]) {
     await ejecutar(sql);
   }

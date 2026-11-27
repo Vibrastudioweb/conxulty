@@ -25,7 +25,7 @@ export function DocumentoResumenCard({ documento }: { documento: DocumentoResume
               que una válida. */}
           {documento.anuladoEn && (
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-900">
-              Anulada
+              Anulado
             </span>
           )}
         </span>

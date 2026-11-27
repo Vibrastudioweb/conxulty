@@ -10,6 +10,8 @@ import {
 import { ETIQUETAS_TIPO_DOCUMENTO } from "@/components/documentos/tipoDocumento";
 import { PrintButton } from "@/components/documentos/PrintButton";
 import { RecetaImprimible } from "@/components/documentos/RecetaImprimible";
+import QRCode from "qrcode";
+import { enlaceFichaParaRecipe } from "@/modules/directorio/enlaceFicha";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { anularDocumentoAction } from "../actions";
@@ -42,6 +44,15 @@ export default async function RecipePage({
   }
 
   const contenido = documento.contenido as unknown as ContenidoReceta;
+
+  // QR "Agenda tu control": solo con ficha publicada y vigente. Un récipe
+  // anulado no lo lleva — no tiene por qué invitar a nada.
+  const enlaceFicha = documento.anuladoEn
+    ? null
+    : await enlaceFichaParaRecipe(session.user.organizacionId);
+  const qrSvg = enlaceFicha
+    ? await QRCode.toString(enlaceFicha, { type: "svg", margin: 0, errorCorrectionLevel: "M" })
+    : null;
   const estaAnulada = documento.anuladoEn !== null;
 
   const sede = documento.medico.sedes[0];
@@ -71,6 +82,7 @@ export default async function RecipePage({
           direccion: sede ? `${sede.direccion}, ${sede.municipio}` : null,
           municipio: sede?.municipio ?? null,
         },
+        qrSvg,
       }}
     />
     <main className="mx-auto min-h-screen max-w-md bg-background px-4 py-6 print:hidden">
@@ -81,7 +93,7 @@ export default async function RecipePage({
           una receta anulada, el papel tiene que decirlo. */}
       {estaAnulada && (
         <div className="mb-4 rounded-card border-2 border-amber-500 bg-amber-50 px-4 py-3">
-          <p className="text-section-title font-semibold uppercase tracking-wide text-amber-900">Anulada</p>
+          <p className="text-section-title font-semibold uppercase tracking-wide text-amber-900">Anulado</p>
           <p className="mt-1 text-body-secondary text-amber-900">
             El{" "}
             {documento.anuladoEn?.toLocaleDateString("es", {
@@ -92,14 +104,14 @@ export default async function RecipePage({
             {documento.motivoAnulacion ? ` · ${documento.motivoAnulacion}` : ""}
           </p>
           <p className="mt-1 text-body-secondary text-amber-900">
-            Esta receta no tiene validez. Se conserva como parte de la historia clínica.
+            Este récipe no tiene validez. Se conserva como parte de la historia clínica.
           </p>
         </div>
       )}
 
       {anulado && !estaAnulada && (
         <div className="mb-4 print:hidden">
-          <Alert tone="success">Receta anulada.</Alert>
+          <Alert tone="success">Récipe anulado.</Alert>
         </div>
       )}
       {error === "sin_motivo" && (
@@ -109,7 +121,7 @@ export default async function RecipePage({
       )}
       {error === "ya_anulado" && (
         <div className="mb-4 print:hidden">
-          <Alert tone="danger">Esta receta ya estaba anulada.</Alert>
+          <Alert tone="danger">Este récipe ya estaba anulado.</Alert>
         </div>
       )}
 
@@ -210,14 +222,14 @@ export default async function RecipePage({
       {!estaAnulada && (
         <details className="mt-6 rounded-input border border-border px-3 py-2 print:hidden">
           <summary className="cursor-pointer text-body-secondary text-text-secondary">
-            Anular esta receta
+            Anular este récipe
           </summary>
           <form action={anularDocumentoAction} className="mt-3 space-y-2">
             <input type="hidden" name="documentoId" value={documento.id} />
             <p className="text-body-secondary text-text-secondary">
               Para cuando se emitió con un error, por ejemplo el medicamento o la dosis
-              equivocada. La receta queda en la historia marcada como anulada, con el
-              motivo — no se borra, y al imprimirla el papel dice que no vale.
+              equivocada. El récipe queda en la historia marcado como anulado, con el
+              motivo — no se borra, y al imprimirlo el papel dice que no vale.
             </p>
             <label className="block">
               <span className="text-body-secondary text-text-secondary">Motivo</span>
@@ -231,7 +243,7 @@ export default async function RecipePage({
               />
             </label>
             <Button type="submit" variant="secondary" fullWidth>
-              Anular receta
+              Anular récipe
             </Button>
           </form>
         </details>

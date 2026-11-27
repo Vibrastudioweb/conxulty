@@ -160,6 +160,59 @@ await correr("Récipes, con y sin consulta", async () => {
     pantallaSuelta.slice(0, 200),
   );
 
+  // ── 4b. El papel: QR solo con ficha vigente, conxulty.com siempre ─
+  // Un QR "Agenda tu control" que lleva a una ficha apagada le promete al
+  // paciente una cita que no puede pedir.
+  const qrEnElPapel = async () => {
+    await pagina.goto(urlSuelto);
+    await pagina.locator(".rx-hoja").first().waitFor({ state: "attached", timeout: 10000 });
+    return {
+      qr: await pagina.locator(".rx-qr svg").count(),
+      marca: (await pagina.locator(".rx-marca").first().textContent())?.trim(),
+    };
+  };
+  await ejecutar(`update organizaciones set "fichaDirectorioSlug" = 'dra-de-prueba' where id = '${ORG}'`);
+  const conFicha = await qrEnElPapel();
+  comprobar("Con ficha vigente, el récipe lleva el QR para agendar", conFicha.qr === 2, JSON.stringify(conFicha));
+  comprobar("Y siempre dice conxulty.com al pie", conFicha.marca === "conxulty.com", JSON.stringify(conFicha));
+  await ejecutar(
+    `update suscripciones set "finPeriodoActual" = now() - interval '20 days' where "organizacionId" = '${ORG}'`,
+  );
+  const vencida = await qrEnElPapel();
+  comprobar("Con la ficha vencida, el QR no sale", vencida.qr === 0, JSON.stringify(vencida));
+  await ejecutar(
+    `update suscripciones set "finPeriodoActual" = now() + interval '30 days' where "organizacionId" = '${ORG}'`,
+  );
+  await ejecutar(`update organizaciones set "fichaDirectorioSlug" = null where id = '${ORG}'`);
+
+  // ── 4c. Un récipe largo no se corta: sigue en otra hoja ──────────
+  // Antes la hoja tenía alto fijo y lo que no cabía desaparecía sin aviso,
+  // empezando por la firma y el sello.
+  const largo = "1 tableta cada 12 horas por 14 días, tomar con abundante agua y después de las comidas; suspender si aparece erupción";
+  const medsLargos = [1, 2, 3, 4].map((n) => ({ nombre: `Medicamento largo ${n} 500 mg, tabletas recubiertas (caja x 30)`, indicaciones: largo }));
+  const contenidoLargo = JSON.stringify({ medicamentos: medsLargos, indicacionesGenerales: "Reposo y control. ".repeat(60) + "FIN-DE-LAS-INDICACIONES" });
+  await ejecutar(`
+    insert into documentos (id, "organizacionId", "pacienteId", "medicoId", tipo, contenido, "fechaEmision")
+    values ('prueba-doc-largo', '${ORG}', '${PACIENTE_2}', '${MEDICO}', 'RECETA', '${contenidoLargo}', now())`);
+  await pagina.goto(`${BASE_URL}/recipes/prueba-doc-largo`);
+  await pagina.locator(".rx-hoja").first().waitFor({ state: "attached", timeout: 10000 });
+  await pagina.emulateMedia({ media: "print" });
+  const hojas = await pagina.locator(".rx-hoja").count();
+  const impreso = (await pagina.locator(".rx-hojas").innerText()).replace(/\s+/g, " ");
+  const firmas = await pagina.locator(".rx-hoja .rx-firma").count();
+  // Ningún bloque puede salirse de su mitad: eso sería texto cortado.
+  const desbordes = await pagina.evaluate(() =>
+    [...document.querySelectorAll(".rx-mitad")].filter((m) => m.scrollHeight > m.clientHeight + 1).length,
+  );
+  await pagina.emulateMedia({ media: "screen" });
+  comprobar(
+    "Un récipe que no cabe sigue en otra hoja, sin cortar nada",
+    hojas > 1 && desbordes === 0 && impreso.includes("Medicamento largo 4") && impreso.includes("FIN-DE-LAS-INDICACIONES"),
+    JSON.stringify({ hojas, desbordes }),
+  );
+  comprobar("Y cada mitad de cada hoja lleva firma y sello", firmas === hojas * 2, JSON.stringify({ hojas, firmas }));
+  await ejecutar(`delete from documentos where id = 'prueba-doc-largo'`);
+
   await pagina.goto(`${BASE_URL}/pacientes/${PACIENTE_2}?tab=documentos`);
   await pagina.locator("a[href^='/recipes/']").first().waitFor({ timeout: 10000 }).catch(() => {});
   const hrefs = await pagina.locator("a[href^='/recipes/']").evaluateAll((as) => as.map((a) => a.getAttribute("href")));

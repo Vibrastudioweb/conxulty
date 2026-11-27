@@ -150,7 +150,7 @@ await correr("Anular consultas y recetas", async () => {
     pagina.url().endsWith(`/recipes/${DOCUMENTO}`),
     pagina.url(),
   );
-  await pagina.locator("summary", { hasText: "Anular esta receta" }).click();
+  await pagina.locator("summary", { hasText: "Anular este récipe" }).click();
   await pagina.locator('input[name="motivoAnulacion"]').first().waitFor({ timeout: 10000 });
   await pagina.evaluate(() => {
     const campo = document.querySelector('input[name="motivoAnulacion"]');

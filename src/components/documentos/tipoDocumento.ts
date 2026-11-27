@@ -5,5 +5,5 @@
  * aquí.
  */
 export const ETIQUETAS_TIPO_DOCUMENTO: Record<string, string> = {
-  RECETA: "Receta médica",
+  RECETA: "Récipe",
 };
